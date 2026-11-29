@@ -54,7 +54,9 @@ sequentially, or `pixi run data1` and `pixi run data2` individually:
 
 `data`, `data1` and `data2` skip existing HDF5 files with a
 `Data already generated: ...` message and generate only missing files.
-Existing files are left unchanged. Figure commands read the HDF5 files and use
+Before skipping, they check that the file opens as HDF5 and contains the expected
+main groups. Unreadable or incomplete files stop the run with an error naming
+the file; they are not overwritten or regenerated. Figure commands read the HDF5 files and use
 their analytical branch; they do not trigger data generation. They save
 `output/fig1.png` and `output/fig2.png`, with accompanying JSON reports.
 All paper-figure panels use `paperfig`.
@@ -115,9 +117,10 @@ spin_flip = data["SANS_cross_sections"]["analytical"]["derived"]["I_sf"].value
 ```
 
 `gen_data` returns the filename. By default, an existing file raises
-`FileExistsError`; pass `skip_existing=True` to report and skip it instead,
-as the case-study commands do. This checks only file existence, so changes
-to model or sampling parameters require a new filename or explicitly moving
+`FileExistsError`; pass `skip_existing=True` to check and skip it instead,
+as the case-study commands do. The check covers HDF5 readability and main-group
+presence, not array values or agreement with the requested model and sampling
+parameters. Parameter changes require a new filename or explicitly moving
 the previous file aside. For a new file it calls these functions in order, each from
 the corresponding module in `python.generate_data`:
 

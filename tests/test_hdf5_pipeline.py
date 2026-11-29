@@ -171,12 +171,19 @@ def test_non_importable_density_fails_before_creating_file(tmp_path, vortex_mode
     assert not filename.exists()
 
 
+@pytest.fixture
+def complete_data_file(tmp_path, vortex_model):
+    filename = tmp_path / "complete.h5"
+    gen_data(vortex_model, filename, [0.5], [0.0], grid_points=3,
+             power=4, seed=0, batch_size=8)
+    return filename
+
+
 @pytest.mark.parametrize("as_string", [False, True])
 def test_gen_data_skips_existing_file_without_starting_generation(
-    tmp_path, monkeypatch, capsys, vortex_model, as_string,
+    complete_data_file, monkeypatch, capsys, vortex_model, as_string,
 ):
-    path = tmp_path / "existing.h5"
-    initialize_hdf5(vortex_model, path)
+    path = complete_data_file
     original = path.read_bytes()
     original_mtime = path.stat().st_mtime_ns
     generation = import_module("python.generate_data.gen_data")
@@ -190,6 +197,82 @@ def test_gen_data_skips_existing_file_without_starting_generation(
     assert capsys.readouterr().out == f"Data already generated: {filename}\n"
     assert path.read_bytes() == original
     assert path.stat().st_mtime_ns == original_mtime
+
+
+@pytest.mark.parametrize("damage", ["empty", "not_hdf5", "truncated"])
+def test_gen_data_rejects_unreadable_existing_file_without_modifying_it(
+    tmp_path, capsys, vortex_model, damage,
+):
+    filename = tmp_path / "damaged.h5"
+    if damage == "truncated":
+        initialize_hdf5(vortex_model, filename)
+        content = filename.read_bytes()
+        filename.write_bytes(content[:len(content) // 2])
+    else:
+        filename.write_bytes(b"" if damage == "empty" else b"Not an HDF5 file.")
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+
+    with pytest.raises(ValueError, match="cannot be read as HDF5") as caught:
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+
+    assert str(filename) in str(caught.value)
+    assert capsys.readouterr().out == ""
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+    assert list(tmp_path.iterdir()) == [filename]
+
+
+@pytest.mark.parametrize("group", [
+    "model", "real_space", "detector", "average_magnetization",
+    "average_gamma_tensor", "average_G_tensor", "SANS_cross_sections",
+])
+def test_gen_data_rejects_missing_main_group_without_modifying_file(
+    complete_data_file, vortex_model, capsys, group,
+):
+    filename = complete_data_file
+    with h5py.File(filename, "r+") as handle:
+        del handle[group]
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+
+    with pytest.raises(ValueError, match=f"required groups: {group}") as caught:
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+
+    assert str(filename) in str(caught.value)
+    assert capsys.readouterr().out == ""
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+
+
+def test_gen_data_rejects_dataset_instead_of_main_group(complete_data_file, vortex_model):
+    filename = complete_data_file
+    with h5py.File(filename, "r+") as handle:
+        del handle["real_space"]
+        handle.create_dataset("real_space", data=[1.0])
+    original = filename.read_bytes()
+
+    with pytest.raises(ValueError, match="required groups: real_space"):
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+
+    assert filename.read_bytes() == original
+
+
+@pytest.mark.parametrize("module_name", ["case_study1", "case_study2"])
+def test_case_study_stops_at_damaged_file_without_generating_other_files(
+    tmp_path, monkeypatch, module_name,
+):
+    module = import_module(f"python.case_studies.{module_name}")
+    monkeypatch.setattr(module, "__file__", str(tmp_path / "python/case_studies/case.py"))
+    output = tmp_path / "output/data"
+    output.mkdir(parents=True)
+    filename = output / f"{module_name}_1.h5"
+    filename.write_bytes(b"Not an HDF5 file.")
+    original = filename.read_bytes()
+
+    with pytest.raises(ValueError, match="cannot be read as HDF5"):
+        module.main()
+
+    assert list(output.iterdir()) == [filename]
+    assert filename.read_bytes() == original
 
 
 def test_gen_data_skip_existing_generates_missing_file(tmp_path, vortex_model):
