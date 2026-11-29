@@ -29,12 +29,13 @@ branch, including the three radial Gamma spectra where applicable.
 ## Run the case studies and figures
 
 Use Pixi **0.83.0 or newer**; the GitHub Actions workflow tests with **0.83.0**.
-Install the locked environment and run commands from the repository root:
+The five HDF5 datasets are included in [`output/data/`](output/data/), ready
+for the figures and notebook. Install the locked environment and run commands
+from the repository root:
 
 ```sh
 pixi install --locked
 pixi run --locked test
-pixi run data
 pixi run fig1
 pixi run fig2
 ```
@@ -43,8 +44,8 @@ pixi run fig2
 records the exact commit used by Pixi. Run `pixi update mammos-entity`
 to select a newer upstream commit, then rerun `pixi run --locked test`.
 
-`data` runs the two case studies sequentially. `data1` and `data2` generate
-them individually:
+To generate missing datasets, run `pixi run data` for both case studies
+sequentially, or `pixi run data1` and `pixi run data2` individually:
 
 - Case study 1: the same axial linear vortex with uniform, hemisphere and P4
   orientations, saved as `output/data/case_study1_1.h5` through `_3.h5`.
@@ -73,9 +74,8 @@ is an alias for the test suite.
 [Open the notebook on Binder](https://mybinder.org/v2/gh/AdamsMP92/SO3_covariant_magnetic_SANS/main?urlpath=lab/tree/notebooks/inspect_data.ipynb).
 
 Binder installs the packages in `.binder/environment.yml`, registers the
-notebook kernel, and generates all five HDF5 files during the image build
-using the existing case-study scripts and their default sampling settings.
-The first build includes these calculations. The PyVista view uses off-screen
+notebook kernel, and uses the HDF5 datasets included in the repository;
+no data generation is needed during the image build. The PyVista view uses off-screen
 rendering and Jupyter's server proxy to display the interactive scene.
 Binder resolves `mammos-entity` from upstream `main` when building its image.
 
@@ -226,4 +226,5 @@ the figures.
 - `tests/`: numerical/analytical comparisons, independent reference calculations,
   HDF5 roundtrips and figure-data integration.
 
-Generated files under `output/` and the Pixi environment are excluded from Git.
+The five HDF5 datasets under `output/data/` are tracked in Git. The Pixi
+environment and Python runtime artifacts are excluded.
