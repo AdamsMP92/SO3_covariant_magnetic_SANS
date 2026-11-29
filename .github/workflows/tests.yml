@@ -9,7 +9,17 @@ permissions:
 
 jobs:
   pytest:
-    runs-on: ubuntu-latest
+    name: Pytest (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - platform: linux-64
+            runner: ubuntu-24.04
+          - platform: osx-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -27,20 +37,29 @@ jobs:
         run: pixi run --locked test
 
   notebook:
-    name: Notebook execution
+    name: Notebook (${{ matrix.platform }})
     needs: pytest
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - platform: linux-64
+            runner: ubuntu-24.04
+          - platform: osx-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    env:
-      LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
 
       - name: Install offscreen rendering libraries
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           xargs -a .binder/apt.txt sudo apt-get install -y --no-install-recommends
+          echo "LIBGL_ALWAYS_SOFTWARE=1" >> "$GITHUB_ENV"
 
       - name: Install Pixi environment
         uses: prefix-dev/setup-pixi@v0.11.2
@@ -56,7 +75,7 @@ jobs:
       - name: Upload executed notebook
         uses: actions/upload-artifact@v7
         with:
-          name: executed-notebook
+          name: executed-notebook-${{ matrix.platform }}
           path: output/ci/inspect_data.executed.ipynb
           if-no-files-found: error
           retention-days: 7

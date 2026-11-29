@@ -73,8 +73,9 @@ is an alias for the test suite.
 
 `pixi run notebook-test` executes every code cell with a fresh Python kernel
 and offscreen rendering, using the bundled HDF5 data. The notebook CI job
-runs this after pytest on pushes and pull requests and retains the executed
-notebook as a downloadable artifact for seven days. The local output is
+runs this after pytest on pushes and pull requests. Both jobs cover `linux-64`
+(Ubuntu) and `osx-arm64` (macOS ARM64); executed notebooks are retained as
+separate artifacts per platform for seven days. The local output is
 `output/ci/inspect_data.executed.ipynb`; the source notebook is unchanged.
 This checks Python execution, including PyVista/Trame, rather than frontend
 JavaScript rendering in VS Code or JupyterLab.
