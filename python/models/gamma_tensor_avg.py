@@ -5,7 +5,9 @@ import numpy as np
 from ._validation import affine_parameters, finite_array, integer_count, vector_array
 from .gamma_tensor import gamma_tensor
 from .local_affine_model import F, F_u
-from .global_affine_model_avg import axis_moments_analytical, _sobol_data
+from .global_affine_model_avg import (
+    DEFAULT_NORMALIZATION_TOLERANCE, axis_moments_analytical, _sobol_data,
+)
 
 
 def is_axial_vortex(m0, m1):
@@ -99,7 +101,10 @@ def gamma_tensor_avg_analytical(q, m0, m1, R):
     )
 
 
-def gamma_tensor_avg_sobol(q, m0, m1, R, *, psi=None, power=14, seed=0, batch_size=1024):
+def gamma_tensor_avg_sobol(
+    q, m0, m1, R, *, psi=None, power=14, seed=0, batch_size=1024,
+    normalization_tol=DEFAULT_NORMALIZATION_TOLERANCE,
+):
     """Average gamma_tensor with 2**power scrambled Sobol orientations.
 
     q has shape (..., 3); m0 and m1 are fixed, with shapes (3,) and (3, 3).
@@ -108,6 +113,9 @@ def gamma_tensor_avg_sobol(q, m0, m1, R, *, psi=None, power=14, seed=0, batch_si
     density with integral psi dQ = 1; None means the uniform density 1.
     The integral is estimated as mean(psi * Gamma), retaining the supplied
     density normalization.
+    Custom densities must have sampled Haar integral within the absolute
+    normalization_tol of 1. Failure can indicate incorrect normalization or
+    insufficient sampling; the weights are never renormalized automatically.
     seed makes the scramble reproducible. Orientations are evaluated in
     blocks of batch_size, processing one q vector at a time.
     """
@@ -115,7 +123,9 @@ def gamma_tensor_avg_sobol(q, m0, m1, R, *, psi=None, power=14, seed=0, batch_si
     m0, m1, R = affine_parameters(m0, m1, R)
     integer_count(batch_size, "batch_size", 1)
 
-    samples, alpha, beta, gamma, weights = _sobol_data(3, power, seed, psi)
+    samples, alpha, beta, gamma, weights = _sobol_data(
+        3, power, seed, psi, normalization_tol,
+    )
     n_samples = len(samples)
     result = np.zeros(q.shape[:-1] + (3, 3), dtype=complex)
     flat_result = result.reshape(-1, 3, 3)

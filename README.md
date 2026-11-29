@@ -157,6 +157,14 @@ module must remain available to reload the model. Their code and sampled
 orientation weights are not embedded. Custom densities use QMC and are not
 automatically assigned an analytical case.
 
+The Sobol functions check the sampled Haar integral of a custom density,
+`mean(psi)`, against 1 with absolute `normalization_tol=1e-3` (configurable
+on the three Sobol averaging functions). A failed check raises `ValueError`;
+normalize the density or increase `power` if sampling is insufficient.
+This is a numerical plausibility check, not a proof of normalization.
+The weights are never automatically renormalized. Built-in densities are
+normalized analytically and do not need this sampled check.
+
 Analytical first moments exist for all four named densities. Analytical Gamma,
 G and SANS channels are available for:
 
