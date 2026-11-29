@@ -69,6 +69,14 @@ pixi run notebook
 The notebook reads the file selected by its `path` variable. `pixi run check`
 is an alias for the test suite.
 
+`pixi run notebook-test` executes every code cell with a fresh Python kernel
+and offscreen rendering, using the bundled HDF5 data. The notebook CI job
+runs this after pytest on pushes and pull requests and retains the executed
+notebook as a downloadable artifact for seven days. The local output is
+`output/ci/inspect_data.executed.ipynb`; the source notebook is unchanged.
+This checks Python execution, including PyVista/Trame, rather than frontend
+JavaScript rendering in VS Code or JupyterLab.
+
 ## Run the notebook on Binder
 
 [Open the notebook on Binder](https://mybinder.org/v2/gh/AdamsMP92/SO3_covariant_magnetic_SANS/main?urlpath=lab/tree/notebooks/inspect_data.ipynb).

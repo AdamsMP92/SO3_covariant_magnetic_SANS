@@ -25,3 +25,38 @@ jobs:
 
       - name: Run tests
         run: pixi run --locked test
+
+  notebook:
+    name: Notebook execution
+    needs: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Install offscreen rendering libraries
+        run: |
+          sudo apt-get update
+          xargs -a .binder/apt.txt sudo apt-get install -y --no-install-recommends
+
+      - name: Install Pixi environment
+        uses: prefix-dev/setup-pixi@v0.11.2
+        with:
+          pixi-version: v0.83.0
+          cache: true
+          cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
+          frozen: true
+
+      - name: Execute notebook using the bundled HDF5 data
+        run: pixi run --locked notebook-test
+
+      - name: Upload executed notebook
+        uses: actions/upload-artifact@v7
+        with:
+          name: executed-notebook
+          path: output/ci/inspect_data.executed.ipynb
+          if-no-files-found: error
+          retention-days: 7

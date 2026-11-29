@@ -16,6 +16,7 @@ data2 = { cmd = "python -m python.case_studies.case_study2", env = { OPENBLAS_NU
 data = { cmd = "python -m python.case_studies.case_study1 && python -m python.case_studies.case_study2", env = { OPENBLAS_NUM_THREADS = "2", OMP_NUM_THREADS = "2" } }
 kernel = "python -m ipykernel install --user --name so3_covariant_magnetic_sans --display-name 'Python 3.11 (Pixi: so3-covariant-magnetic-sans)'"
 notebook = { cmd = "jupyter lab notebooks/inspect_data.ipynb", depends-on = ["kernel"] }
+notebook-test = { cmd = "jupyter nbconvert --to notebook --execute notebooks/inspect_data.ipynb --ExecutePreprocessor.kernel_name=python3 --ExecutePreprocessor.timeout=180 --ExecutePreprocessor.force_raise_errors=True --output inspect_data.executed.ipynb --output-dir output/ci", env = { JUPYTER_PREFER_ENV_PATH = "1", MPLBACKEND = "module://matplotlib_inline.backend_inline", PYVISTA_OFF_SCREEN = "true", OPENBLAS_NUM_THREADS = "2", OMP_NUM_THREADS = "2", VTK_SMP_MAX_THREADS = "2" } }
 fig1 = { cmd = "python -m python.paper_figures.fig_vortex_p4 --output-dir output", env = { OPENBLAS_NUM_THREADS = "2", OMP_NUM_THREADS = "2", VTK_SMP_MAX_THREADS = "2" } }
 fig2 = { cmd = "python -m python.paper_figures.fig_affine_pair --output-dir output", env = { OPENBLAS_NUM_THREADS = "2", OMP_NUM_THREADS = "2", VTK_SMP_MAX_THREADS = "2" } }
 

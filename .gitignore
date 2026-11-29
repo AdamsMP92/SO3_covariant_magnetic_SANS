@@ -7,3 +7,6 @@ __pycache__/
 
 # macOS metadata
 .DS_Store
+
+# Executed notebook from local/CI checks; bundled output/data stays versioned.
+/output/ci/
