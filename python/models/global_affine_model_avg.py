@@ -9,6 +9,7 @@ The P4 first and second axis moments are independent of epsilon.
 import numpy as np
 from scipy.stats import qmc
 
+from ._validation import affine_parameters, integer_count, vector_array
 from .global_affine_model import affine_magnetization
 
 
@@ -28,6 +29,7 @@ def axis_moments_analytical(distribution):
 
 
 def _sobol_data(dimensions, power, seed, psi):
+    integer_count(power, "power", 0)
     samples = qmc.Sobol(d=dimensions, scramble=True, rng=seed).random_base2(power)
     alpha = 2 * np.pi * samples[:, 0]
     beta = np.arccos(1 - 2 * samples[:, 1])
@@ -52,11 +54,8 @@ def affine_magnetization_avg_analytical(x, m0, m1, R, *, distribution="uniform")
     (trace(m1)/3) x. For a linear vortex, hemisphere gives
     m0_z e_z/2 + omega_z (e_z cross x)/2; uniform and P4 give zero.
     """
-    x = np.asarray(x, dtype=float)
-    if x.shape[-1:] != (3,):
-        raise ValueError("x must have shape (..., 3).")
-    m0 = np.asarray(m0, dtype=float)
-    m1 = np.asarray(m1, dtype=float)
+    x = vector_array(x, "x")
+    m0, m1, R = affine_parameters(m0, m1, R)
     first, second = axis_moments_analytical(distribution)
     # Uniform body spin retains m0_z, the two diagonal weights, and omega_z.
     transverse = (m1[0, 0] + m1[1, 1]) / 2
@@ -90,11 +89,9 @@ def affine_magnetization_avg_sobol(
     psi is a normalized Haar density, evaluated on broadcastable angle
     arrays. None means psi=1. The estimator is mean(psi * M(x; Q)).
     """
-    x = np.asarray(x, dtype=float)
-    if x.shape[-1:] != (3,):
-        raise ValueError("x must have shape (..., 3).")
-    if batch_size < 1:
-        raise ValueError("batch_size must be positive.")
+    x = vector_array(x, "x")
+    m0, m1, R = affine_parameters(m0, m1, R)
+    integer_count(batch_size, "batch_size", 1)
     samples, alpha, beta, gamma, weights = _sobol_data(3, power, seed, psi)
     n_samples = len(samples)
     result = np.zeros(x.shape, dtype=float)
@@ -122,11 +119,8 @@ def average_magnetization_sobol(
     The estimator is mean(psi * M); psi must already be Haar-normalized.
     Multiply the result by V_s=4*pi*R**3/3 for the mean magnetic moment.
     """
-    R = float(R)
-    if not np.isfinite(R) or R <= 0:
-        raise ValueError("R must be finite and positive.")
-    if batch_size < 1:
-        raise ValueError("batch_size must be positive.")
+    m0, m1, R = affine_parameters(m0, m1, R)
+    integer_count(batch_size, "batch_size", 1)
     samples, alpha, beta, gamma, weights = _sobol_data(6, power, seed, psi)
     result = np.zeros(3)
 

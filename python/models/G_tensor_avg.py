@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from ._validation import finite_array, vector_array
 from .gamma_tensor_avg import gamma_spectra
 
 
@@ -25,7 +26,7 @@ def G_tensor_avg(q, Gamma):
     supplied; no orientational average is recomputed here.
     """
     projector = transverse_projector(q)
-    Gamma = np.asarray(Gamma)
+    Gamma = finite_array(Gamma, "Gamma")
     if Gamma.shape[-2:] != (3, 3):
         raise ValueError("Gamma must have shape (..., 3, 3).")
     return projector @ Gamma @ projector
@@ -46,8 +47,8 @@ def G_tensor_avg_from_spectra(q, gamma_perp, gamma_cross):
     cross = np.stack(
         [zero, -z, y, z, zero, -x, -y, x, zero], axis=-1
     ).reshape(q.shape[:-1] + (3, 3))
-    gamma_perp = np.asarray(gamma_perp)
-    gamma_cross = np.asarray(gamma_cross)
+    gamma_perp = finite_array(gamma_perp, "gamma_perp")
+    gamma_cross = finite_array(gamma_cross, "gamma_cross")
     return (
         gamma_perp[..., None, None] * projector
         - 1j * gamma_cross[..., None, None] * cross
@@ -56,7 +57,7 @@ def G_tensor_avg_from_spectra(q, gamma_perp, gamma_cross):
 
 def G_tensor_avg_analytical(q, m0, m1, R):
     """Construct G from the analytical affine spectra for psi = 1 and |q| > 0."""
-    q = np.asarray(q, dtype=float)
+    q = vector_array(q, "q")
     gamma_perp, _, gamma_cross = gamma_spectra(
         np.linalg.norm(q, axis=-1), m0, m1, R
     )

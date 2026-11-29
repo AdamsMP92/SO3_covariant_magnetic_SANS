@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from ._validation import finite_array, vector_array
 from .gamma_tensor_avg import gamma_spectra
 
 
@@ -23,11 +24,11 @@ def basic_cross_sections(G, P=(0.0, 0.0, 1.0), K=1.0):
     dimensions broadcast with G. K multiplies the supplied G normalization;
     the default K=1 retains the normalized model scale.
     """
-    G = np.asarray(G)
+    G = finite_array(G, "G")
     if G.shape[-2:] != (3, 3):
         raise ValueError("G must have shape (..., 3, 3).")
     P = _unit_vector(P, "P")
-    K = np.asarray(K, dtype=float)
+    K = finite_array(K, "K", real=True)
 
     I_M = K * np.trace(G, axis1=-2, axis2=-1).real
     I_P = K * np.einsum("...i,...ij,...j->...", P, G, P).real
@@ -55,7 +56,8 @@ def basic_cross_sections_from_spectra(
     P = _unit_vector(P, "P")
     mu = np.sum(P * q_hat, axis=-1)
     mu, gamma_perp, gamma_cross, K = np.broadcast_arrays(
-        mu, np.asarray(gamma_perp), np.asarray(gamma_cross), np.asarray(K)
+        mu, finite_array(gamma_perp, "gamma_perp"),
+        finite_array(gamma_cross, "gamma_cross"), finite_array(K, "K", real=True),
     )
     return {
         "I_M": 2 * K * gamma_perp,
@@ -66,7 +68,7 @@ def basic_cross_sections_from_spectra(
 
 def basic_cross_sections_analytical(q, m0, m1, R, P=(0.0, 0.0, 1.0), K=1.0):
     """Use the analytical affine spectra for psi=1 to compute the basis channels."""
-    q = np.asarray(q, dtype=float)
+    q = vector_array(q, "q")
     gamma_perp, _, gamma_cross = gamma_spectra(
         np.linalg.norm(q, axis=-1), m0, m1, R
     )

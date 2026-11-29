@@ -1,11 +1,11 @@
 """Uniform analytical spectra and psi-weighted Sobol tensor averages."""
 
 import numpy as np
-from scipy.stats import qmc
 
+from ._validation import affine_parameters, finite_array, integer_count, vector_array
 from .gamma_tensor import gamma_tensor
 from .local_affine_model import F, F_u
-from .global_affine_model_avg import axis_moments_analytical
+from .global_affine_model_avg import axis_moments_analytical, _sobol_data
 
 
 def is_axial_vortex(m0, m1):
@@ -24,9 +24,10 @@ def gamma_tensor_avg_vortex_analytical(q, m0, m1, R, *, distribution="uniform"):
     This also covers compensated axes, whose tensor is generally not jointly
     SO(3)-covariant and therefore is not represented by three radial spectra.
     """
+    m0, m1, R = affine_parameters(m0, m1, R)
     if not is_axial_vortex(m0, m1):
         raise ValueError("The axis-moment formula requires an axial linear vortex.")
-    q = np.asarray(q, dtype=float)
+    q = vector_array(q, "q")
     norm = np.linalg.norm(q, axis=-1)
     direction = np.divide(q, norm[..., None], out=np.zeros_like(q), where=norm[..., None] != 0)
     x, y, z = np.moveaxis(direction, -1, 0)
@@ -47,9 +48,8 @@ def gamma_spectra(q, m0, m1, R):
     q can be a scalar or an array of magnitudes; m0 and m1 have shapes
     (3,) and (3, 3). The normalization follows the local Fourier model.
     """
-    q = np.asarray(q, dtype=float)
-    m0 = np.asarray(m0, dtype=float)
-    m1 = np.asarray(m1, dtype=float)
+    q = finite_array(q, "q", real=True)
+    m0, m1, R = affine_parameters(m0, m1, R)
     if np.any(q < 0):
         raise ValueError("q must contain nonnegative magnitudes.")
 
@@ -79,7 +79,7 @@ def gamma_tensor_avg_analytical(q, m0, m1, R):
             - 1j Gamma_cross [q_hat]_cross.
     At q = 0 the continuous limit is |m0|**2 I / 3.
     """
-    q = np.asarray(q, dtype=float)
+    q = vector_array(q, "q")
     q_norm = np.linalg.norm(q, axis=-1)
     gamma_perp, gamma_parallel, gamma_cross = gamma_spectra(q_norm, m0, m1, R)
     # At q = 0 this is only a placeholder; the directional terms vanish.
@@ -111,25 +111,12 @@ def gamma_tensor_avg_sobol(q, m0, m1, R, *, psi=None, power=14, seed=0, batch_si
     seed makes the scramble reproducible. Orientations are evaluated in
     blocks of batch_size, processing one q vector at a time.
     """
-    q = np.asarray(q, dtype=float)
-    if q.shape[-1:] != (3,):
-        raise ValueError("q must have shape (..., 3).")
-    if batch_size < 1:
-        raise ValueError("batch_size must be positive.")
+    q = vector_array(q, "q")
+    m0, m1, R = affine_parameters(m0, m1, R)
+    integer_count(batch_size, "batch_size", 1)
 
-    samples = qmc.Sobol(d=3, scramble=True, rng=seed).random_base2(power)
-    alpha = 2 * np.pi * samples[:, 0]
-    beta = np.arccos(1 - 2 * samples[:, 1])
-    gamma = 2 * np.pi * samples[:, 2]
+    samples, alpha, beta, gamma, weights = _sobol_data(3, power, seed, psi)
     n_samples = len(samples)
-    weights = np.ones(n_samples) if psi is None else np.asarray(psi(alpha, beta, gamma))
-    if np.iscomplexobj(weights):
-        raise ValueError("psi must be real.")
-    weights = np.broadcast_to(np.asarray(weights, dtype=float), (n_samples,))
-    if not np.all(np.isfinite(weights)) or np.any(weights < 0):
-        raise ValueError("psi must be finite and nonnegative at the sampled angles.")
-    if not np.any(weights > 0):
-        raise ValueError("psi has zero sampled mass; check the density or increase power.")
     result = np.zeros(q.shape[:-1] + (3, 3), dtype=complex)
     flat_result = result.reshape(-1, 3, 3)
 

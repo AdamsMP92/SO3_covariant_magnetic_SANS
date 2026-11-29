@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from ._validation import finite_array
+
 
 def derived_cross_sections(basic, *, I_N=0.0, I_NM=0.0):
     """Return derived cross sections from basic['I_M'], ['I_P'] and ['I_chi'].
@@ -13,11 +15,11 @@ def derived_cross_sections(basic, *, I_N=0.0, I_NM=0.0):
     denotes the incident spin; the second denotes the analyzed outgoing spin.
     """
     I_M, I_P, I_chi, I_N, I_NM = np.broadcast_arrays(
-        np.asarray(basic["I_M"]),
-        np.asarray(basic["I_P"]),
-        np.asarray(basic["I_chi"]),
-        np.asarray(I_N),
-        np.asarray(I_NM),
+        finite_array(basic["I_M"], "I_M"),
+        finite_array(basic["I_P"], "I_P"),
+        finite_array(basic["I_chi"], "I_chi"),
+        finite_array(I_N, "I_N"),
+        finite_array(I_NM, "I_NM"),
     )
     I_sf = I_M - I_P
     I_pp = I_N + I_P + I_NM

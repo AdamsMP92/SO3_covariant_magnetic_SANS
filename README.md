@@ -236,7 +236,8 @@ the figures.
 - `python/case_studies/`: the model parameters and sampling for the two figures.
 - `python/paper_figures/`: paperfig figures reading the analytical HDF5 branch.
 - `tests/`: numerical/analytical comparisons, independent reference calculations,
-  HDF5 roundtrips and figure-data integration.
+  HDF5 roundtrips, figure-data integration, nonfinite-input rejection, batch
+  invariance and small Sobol convergence checks against analytical references.
 
 The five HDF5 datasets under `output/data/` are tracked in Git. The Pixi
 environment and Python runtime artifacts are excluded.

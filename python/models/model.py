@@ -1,5 +1,7 @@
 import numpy as np
 
+from ._validation import affine_parameters
+
 
 def uniform_psi(alpha, beta, gamma):
     """Uniform orientation density relative to the normalized Haar measure."""
@@ -40,20 +42,12 @@ class Model:
     """
 
     def __init__(self, m0, m1, R=1.0, psi=None):
-        if np.iscomplexobj(m0) or np.iscomplexobj(m1):
-            raise ValueError("m0 and m1 must be real.")
+        m0, m1, self.R = affine_parameters(m0, m1, R)
         self.m0 = np.array(m0, dtype=float, copy=True)
         self.m1 = np.array(m1, dtype=float, copy=True)
-        self.R = float(R)
         self.psi = uniform_psi if psi is None else (
             OrientationDistribution(psi) if isinstance(psi, str) else psi
         )
 
-        if self.m0.shape != (3,) or self.m1.shape != (3, 3):
-            raise ValueError("m0 and m1 must have shapes (3,) and (3, 3).")
-        if not np.all(np.isfinite(self.m0)) or not np.all(np.isfinite(self.m1)):
-            raise ValueError("m0 and m1 must be finite.")
-        if not np.isfinite(self.R) or self.R <= 0:
-            raise ValueError("R must be finite and positive.")
         if not callable(self.psi):
             raise TypeError("psi must be callable as psi(alpha, beta, gamma).")
