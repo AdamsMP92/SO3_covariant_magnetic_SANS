@@ -113,6 +113,7 @@ def test_complete_pipeline_roundtrip(tmp_path, monkeypatch, vortex_model, distri
             assert all(item.value.shape == (2,) for _, item in analytical["spectra"])
 
     with h5py.File(filename) as handle:
+        assert handle.attrs["generation_complete"] == np.bool_(True)
         loaded = load_model(handle)
         assert_allclose(loaded.psi(0.2, 0.7, -0.4), model.psi(0.2, 0.7, -0.4))
         assert handle["real_space"].attrs["grid_points_per_axis"] == 3
@@ -286,3 +287,137 @@ def test_gen_data_skip_existing_generates_missing_file(tmp_path, vortex_model):
     }
     with pytest.raises(FileExistsError):
         gen_data(vortex_model, filename, [0.5], [0.0])
+
+
+@pytest.mark.parametrize("stage", [
+    "add_magnetization_data", "add_average_magnetization_data",
+    "add_average_gamma_tensor_data", "add_average_G_tensor_data",
+    "add_SANS_cross_sections_data",
+])
+@pytest.mark.parametrize("exception", [KeyboardInterrupt, RuntimeError])
+def test_interrupted_generation_is_preserved_and_not_skipped(
+    tmp_path, monkeypatch, vortex_model, capsys, stage, exception,
+):
+    generation = import_module("python.generate_data.gen_data")
+    filename = tmp_path / "interrupted.h5"
+
+    def interrupt(*args, **kwargs):
+        # The incomplete marker must already be on disk before computation.
+        with h5py.File(filename, "r") as handle:
+            assert handle.attrs["generation_complete"] == np.bool_(False)
+        raise exception("Controlled interruption")
+
+    monkeypatch.setattr(generation, stage, interrupt)
+    with pytest.raises(exception, match="Controlled interruption"):
+        gen_data(vortex_model, filename, [0.5], [0.0], grid_points=3,
+                 power=4, seed=0, batch_size=8)
+
+    with h5py.File(filename, "r") as handle:
+        assert "model" in handle
+        assert handle.attrs["generation_complete"] == np.bool_(False)
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+
+    def unexpected_generation(*args, **kwargs):
+        pytest.fail("Interrupted data must not be replaced or resumed.")
+
+    monkeypatch.setattr(generation, "initialize_hdf5", unexpected_generation)
+    with pytest.raises(ValueError, match="Cannot skip existing HDF5 file"):
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+    assert capsys.readouterr().out == ""
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+
+
+@pytest.mark.parametrize("after_write", [False, True])
+def test_interruption_in_final_write_cannot_be_mistaken_for_completion(
+    tmp_path, monkeypatch, vortex_model, after_write,
+):
+    filename = tmp_path / "last_write.h5"
+    original_writer = me.EntityCollection.to_hdf5
+
+    def interrupted_writer(self, handle, *args, **kwargs):
+        if kwargs.get("name") == "SANS_cross_sections":
+            if after_write:
+                original_writer(self, handle, *args, **kwargs)
+            else:
+                handle.create_group("SANS_cross_sections")
+            raise KeyboardInterrupt("Final write interrupted")
+        return original_writer(self, handle, *args, **kwargs)
+
+    monkeypatch.setattr(me.EntityCollection, "to_hdf5", interrupted_writer)
+    with pytest.raises(KeyboardInterrupt, match="Final write interrupted"):
+        gen_data(vortex_model, filename, [0.5], [0.0], grid_points=3,
+                 power=4, seed=0, batch_size=8)
+    with h5py.File(filename, "r") as handle:
+        # All seven groups exist, even if the final write never finished.
+        assert len(handle) == 7
+        assert bool(handle["SANS_cross_sections"].keys()) == after_write
+        assert handle.attrs["generation_complete"] == np.bool_(False)
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+    with pytest.raises(ValueError, match="generation_complete is not True"):
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+
+
+@pytest.mark.parametrize("distribution", ["uniform", "custom"])
+def test_complete_legacy_file_without_marker_is_skipped_without_modification(
+    tmp_path, vortex_model, distribution,
+):
+    if distribution == "custom":
+        vortex_model.psi = custom_density
+    filename = tmp_path / "legacy.h5"
+    gen_data(vortex_model, filename, [0.5], [0.0], grid_points=3,
+             power=8, seed=0, batch_size=8)
+    with h5py.File(filename, "r+") as handle:
+        del handle.attrs["generation_complete"]
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+    assert gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True) == filename
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+
+
+@pytest.mark.parametrize("marker", [False, 1, "True", [True]])
+def test_invalid_completion_marker_is_not_accepted(complete_data_file, vortex_model, marker):
+    filename = complete_data_file
+    with h5py.File(filename, "r+") as handle:
+        del handle.attrs["generation_complete"]
+        handle.attrs["generation_complete"] = marker
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+    with pytest.raises(ValueError, match="generation_complete is not True"):
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+
+
+def test_legacy_file_with_empty_final_group_is_not_accepted(complete_data_file, vortex_model):
+    filename = complete_data_file
+    with h5py.File(filename, "r+") as handle:
+        del handle.attrs["generation_complete"]
+        del handle["SANS_cross_sections"]
+        handle.create_group("SANS_cross_sections")
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+    with pytest.raises(ValueError, match="missing or invalid final SANS datasets"):
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime
+
+
+@pytest.mark.parametrize("path", [
+    "parameters/P", "qmc/basic/I_chi", "analytical/derived/I_unp",
+])
+@pytest.mark.parametrize("replacement_group", [False, True])
+def test_complete_marker_does_not_hide_missing_or_invalid_final_dataset(
+    complete_data_file, vortex_model, path, replacement_group,
+):
+    filename = complete_data_file
+    path = f"SANS_cross_sections/{path}"
+    with h5py.File(filename, "r+") as handle:
+        del handle[path]
+        if replacement_group:
+            handle.create_group(path)
+    original, mtime = filename.read_bytes(), filename.stat().st_mtime_ns
+    with pytest.raises(ValueError, match=f"final SANS datasets: {path}"):
+        gen_data(vortex_model, filename, [0.5], [0.0], skip_existing=True)
+    assert filename.read_bytes() == original
+    assert filename.stat().st_mtime_ns == mtime

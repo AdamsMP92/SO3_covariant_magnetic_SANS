@@ -55,7 +55,8 @@ sequentially, or `pixi run data1` and `pixi run data2` individually:
 `data`, `data1` and `data2` skip existing HDF5 files with a
 `Data already generated: ...` message and generate only missing files.
 Before skipping, they check that the file opens as HDF5 and contains the expected
-main groups. Unreadable or incomplete files stop the run with an error naming
+main groups and final SANS datasets. New files must also carry the completion
+marker described below. Unreadable or incomplete files stop the run with an error naming
 the file; they are not overwritten or regenerated. Figure commands read the HDF5 files and use
 their analytical branch; they do not trigger data generation. They save
 `output/fig1.png` and `output/fig2.png`, with accompanying JSON reports.
@@ -119,8 +120,9 @@ spin_flip = data["SANS_cross_sections"]["analytical"]["derived"]["I_sf"].value
 
 `gen_data` returns the filename. By default, an existing file raises
 `FileExistsError`; pass `skip_existing=True` to check and skip it instead,
-as the case-study commands do. The check covers HDF5 readability and main-group
-presence, not array values or agreement with the requested model and sampling
+as the case-study commands do. The check covers HDF5 readability, main groups,
+final SANS datasets and the completion marker when present, not array values
+or agreement with the requested model and sampling
 parameters. Parameter changes require a new filename or explicitly moving
 the previous file aside. For a new file it calls these functions in order, each from
 the corresponding module in `python.generate_data`:
@@ -140,6 +142,17 @@ Each step reads its model and existing results from the HDF5 file and refuses
 to replace a group that already exists. Writes are incremental: if a later
 step fails, earlier groups remain available for inspection or continuation.
 The orientation density is specified once in the model.
+
+`gen_data` sets the root HDF5 attribute `generation_complete=False` after
+initialization and flushes it before starting the numerical steps. Only after
+all steps have finished writing is it changed to `True` and flushed again.
+An interruption leaves an incomplete file; rerunning the case study stops
+without modifying, regenerating or automatically resuming it. Earlier files
+without this attribute, including the bundled datasets and files assembled
+through the incremental API, remain readable and may be skipped only if the
+required main groups and final SANS datasets exist. No marker is added to
+those files during the check. The marker records successful pipeline completion;
+it is not a guarantee against filesystem failure or later data corruption.
 
 ## Model and analytical cases
 
